@@ -56,11 +56,13 @@ powershell -ExecutionPolicy Bypass -File build.ps1 install
 adb logcat -s KakaoBridge
 ```
 
+서버 주소는 앱 화면의 **서버 주소** 칸에서 바꿉니다(기본 `http://10.0.2.2:8787`). 같은 앱을 친구 단톡방 봇(`../friend-bot`, 8788) 기기에도 깔아 주소만 바꿔 씁니다.
+
 ### 에뮬레이터 대신 공기계를 쓸 때
 
 `10.0.2.2`는 에뮬레이터에서만 PC를 가리킵니다. 공기계는 USB로 연결하고 아래처럼 바꿉니다.
 
-1. `android/src/com/example/kakaobridge/BridgeService.java`에서 `10.0.2.2`를 두 곳 모두 `127.0.0.1`로 바꾸고 다시 빌드합니다.
+1. 앱의 서버 주소를 `http://127.0.0.1:8787`로 바꿔 저장합니다.
 2. 폰을 연결할 때마다 `adb reverse tcp:8787 tcp:8787`을 실행합니다.
 
 ## 4. 서버 실행

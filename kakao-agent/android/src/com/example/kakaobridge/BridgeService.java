@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.Person;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Parcelable;
@@ -26,15 +27,21 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 카카오톡 알림을 받아 Mac 서버로 보내고, 서버가 돌려준 답을 그 알림의 '답장' 기능으로 보낸다.
- * 화면을 건드리지 않는다. 서버 주소 10.0.2.2는 에뮬레이터에서 본 Mac(호스트)이다.
+ * 카카오톡 알림을 받아 PC 서버로 보내고, 서버가 돌려준 답을 그 알림의 '답장' 기능으로 보낸다.
+ * 화면을 건드리지 않는다. 기본 서버 주소 10.0.2.2는 에뮬레이터에서 본 PC(호스트)이다.
+ * 서버 주소는 앱 화면에서 바꿀 수 있다(업무 봇 8787, 친구 봇 8788 처럼 기기마다 다르게).
  * 서버가 먼저 보낼 말(아침 날씨, 공지 등)은 /outbox에서 받아, 그 방에서 마지막으로 받은 알림의 답장 버튼으로 보낸다.
  */
 public class BridgeService extends NotificationListenerService {
     static final String TAG = "KakaoBridge";
     static final String KAKAO = "com.kakao.talk";
-    static final String SERVER = "http://10.0.2.2:8787/event";
-    static final String OUTBOX = "http://10.0.2.2:8787/outbox";
+    static final String DEFAULT_SERVER = "http://10.0.2.2:8787";
+
+    /** 앱 화면에서 저장한 서버 주소(끝의 / 없이). 없으면 기본값 */
+    static String server(Context c) {
+        String s = c.getSharedPreferences("bridge", MODE_PRIVATE).getString("server", DEFAULT_SERVER);
+        return s.replaceAll("/+$", "");
+    }
 
     // 메시지마다 바로 서버로 보낸다. 서버가 방별로 모았다가 마지막 메시지에만 답을 돌려준다
     private final ExecutorService worker = Executors.newCachedThreadPool();
@@ -156,7 +163,7 @@ public class BridgeService extends NotificationListenerService {
             ev.put("messages", list);
             ev.put("canReply", reply != null);
             // 서버는 답을 한 줄씩 보낸다(검색 전 "찾아볼게요" → 검색 뒤 답). 줄마다 바로 카톡으로 보낸다
-            post(SERVER, ev, res -> {
+            post(server(this) + "/event", ev, res -> {
                 String answer = res.optString("reply", "");
                 if (!answer.isEmpty() && reply != null) send(reply, answer);
             });
@@ -188,7 +195,7 @@ public class BridgeService extends NotificationListenerService {
         Thread me = Thread.currentThread();
         while (poller == me && !me.isInterrupted()) {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(OUTBOX).openConnection();
+                HttpURLConnection c = (HttpURLConnection) new URL(server(this) + "/outbox").openConnection();
                 c.setConnectTimeout(3000);
                 c.setReadTimeout(40000);
                 JSONObject job = null;
@@ -218,7 +225,7 @@ public class BridgeService extends NotificationListenerService {
                     replies.remove(roomId, a); // 카톡이 취소한 버튼은 버린다
                 }
                 JSONObject ack = new JSONObject().put("id", job.getString("id")).put("ok", why.isEmpty()).put("why", why);
-                post(OUTBOX + "/ack", ack, o -> {});
+                post(server(this) + "/outbox/ack", ack, o -> {});
             } catch (Exception e) {
                 Log.w(TAG, "outbox 실패: " + e);
                 try { Thread.sleep(5000); } catch (InterruptedException ie) { return; }
